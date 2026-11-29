@@ -278,7 +278,8 @@ In order:
 - optional `uses "name";` lines, which unkle reads and ignores;
 - optional `constant NAME = value;` lines (they may also stand between
   functions);
-- optional `globalflag NAME;` lines, which unkle reads and ignores (the
+- optional `globalflag NAME;` (or `globalflag NAME : WIDTH;`) lines,
+  which unkle reads and ignores (the
   global table is the authority, section 5.6);
 - the class declaration, unless the file is a module;
 - the functions.
@@ -757,13 +758,15 @@ filled from Pentagram's lists when the game was decompiled with
 "002E": [1, "pyrosMet", "unused"]
 ```
 
-**To add a flag of your own**, rename one of the 59 positions marked
-`unused` -- flags the game declares and never reads -- and use the new
-name. The game's globals fill bits `0x000`-`0x250`; the virtual machine has
-room for more, but whether the original game saves positions past the
-last one it declares has not been tested. Two names for one position are
-refused. Because the table lives in the source folder, not in the mod's
-layer, a mod that adds a flag must ship its `names.json` change too.
+**To add a flag of your own**, declare it in the mod's `layer.json`
+(12.1a), or rename one of the 59 positions marked `unused` -- flags the
+game declares and never reads -- and use the new name (a renamed position
+lives in the source folder's `names.json`, so the mod must ship that file
+too). The game's globals fill bits `0x000`-`0x250` (593 bits); V2.12's
+archive lists them in its own globals table. Positions past the last one
+the game declares work in the DOS game: V2.12 kept bits 745, 1023, 2047
+and 4095 through a save and restore (tested 2026-11-29), and ScummVM keeps
+them too. Two names for one position are refused.
 
 A local variable with a global's name hides the global in that function.
 
@@ -934,6 +937,12 @@ first; the expression continues when it has (section 8.4).
 double word where a word would otherwise be pushed. The common use is a
 `Long` or `Tick` argument (`timer.start(120:Tick)`) and, in decompiled
 text, keeping an original instruction's width (`[[1:Word, ...]]`).
+
+The authors also wrote casts that only say what a value is --
+`receiveHit(1:Referent, 4:Dir, ...)`, `give(Avatar:Referent,
+TypeBottle:Type, 0:Frame, 0, 1)`. Those (`Referent`, `Dir`, `Direction`,
+`Type`, `Frame`, `Quality`, `Npc`, `Egg` and the like) change nothing;
+only `Byte`, `Word` and the double-word types set a width.
 
 ---
 
@@ -1513,6 +1522,59 @@ Patched functions are written exactly as in a decompiled file:
 `process CLASS::name(...)` at the start of a line, its closing `}` at the
 start of a line.
 
+Each part may be split into subfolders -- `new/npcs/`, `new/eggs/`,
+`new/types/`, as a decompiled source is laid out. The subfolder is only
+filing: a class is named by its **file**. When a file declares a different
+name -- the authors' habit, `typeclass TypePotion inherits Item` in
+POTION.UNK -- the archive keeps the file's name (`POTION`) and the
+declared name is an alias the code may use (`TypePotion::use()`). For an
+NPC class the bare declared name works too (`Ingjald.bark(...)` in
+INGYALD.UNK). A TYPE class's bare declared name is left alone, because
+the authors use it for the shape number (`type = TypeElementalColumn`).
+
+Files written by DOS editors are read as they are: CRLF line ends, and a
+Ctrl-Z (0x1A) ends the file.
+
+### 12.1a layer.json
+
+A layer may carry a `layer.json` for what is not a function:
+
+```
+{
+ "classes":   {"SHADES": 1445, "ATLI": 1131, "TypeElixir": 868},
+ "globals":   {"godsFree": 1, "lbSpoke": [1029, 2], "doneShades": 0},
+ "constants": {"TypeElixir": 868, "AS_KNEEL_DOWN": 49, "MapLostVale": 10},
+ "libraries": ["LVFREE"],
+ "aliases":   {"FREE::legalSetType": "FREE::sub_2411"},
+ "comment":   "anything"
+}
+```
+
+- **classes** pins a NEW class (by its file name or its declared name) to a
+  class number. The engine finds a type class by shape, an NPC by number
+  and an egg by quality, so a mod whose map data uses those numbers must
+  say them. A pin past the shipped archive's last class grows the archive
+  (V2.12 has 1,430 class slots). An egg pinned past the NPC block is still
+  an egg: `0x47F +` its quality, which may be any 16-bit value, and it
+  decompiles as `eggclass` because it implements `hatch`.
+- **globals** adds global flags: a width (placed after the last bit the
+  game uses, in order), or `[bit, width]`. A name the game already has must
+  keep its width and bit. Width **0** declares a *dead* flag: it reads as
+  0 and a store vanishes -- what a compiler that ignored an undeclared
+  flag made of it. The new names are appended to the archive's own globals
+  table (slot 0 of V2.12's archive), so `unkle -d` names them.
+- **constants** are more names: shapes, animations, sounds, maps. They
+  apply to every class the build compiles; unkle notes any that redefine a
+  built-in name.
+- **libraries** are classes whose functions the code may call
+  unqualified, as it calls FREE's. They are searched after FREE, METHOD
+  and the game's other library classes.
+- **aliases** gives an existing function another name, in its own class.
+
+`globalflag NAME;` and `globalflag NAME : WIDTH;` lines in a source are
+read and checked against nothing: the global table, with layer.json, is
+the authority.
+
 ### 12.2 What a change may do
 
 A patched or overridden class is compiled whole, and may add, remove,
@@ -1698,7 +1760,7 @@ on their 28 files:
 unit        = { uses | constant | globalflag | classdecl | function }
 uses        = "uses" STRING ";"
 constant    = "constant" NAME "=" expr ";"
-globalflag  = "globalflag" NAME ";"
+globalflag  = "globalflag" NAME [ ":" NUMBER ] ";"
 classdecl   = ("npcclass" | "eggclass" | "typeclass") NAME
               [ "inherits" NAME ]
               "{" { declfn } "}"

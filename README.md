@@ -1,6 +1,6 @@
 # unkle -- the UNK Language Engine
 
-*Version 1.0.2*
+*Version 1.0.3*
 
 `unkle` compiles and decompiles the scripts of **Ultima VIII: Pagan** -- the
 usecode archives `EUSECODE.FLX` (English), `FUSECODE.FLX` (French) and
@@ -237,6 +237,16 @@ Layers are read the same way whichever folder a class sits in (`npcs/`,
 `eggs/`, `types/`, `modules/`): a class is named by its file name. An
 override of an egg class may say `npcclass` or `eggclass` -- layers written
 for sources decompiled before 1.0.2 keep building.
+
+`new/`, `override/` and `patch/` may be split into subfolders (`new/npcs/`,
+`new/eggs/`, ...). A file that declares a name other than its own --
+`typeclass TypePotion` in `POTION.UNK`, as the original authors wrote --
+keeps its file's name in the archive, and the declared name works as an
+alias. A `layer.json` beside the folders carries what is not a function:
+class numbers a mod's map data needs (`classes`), new global flags
+(`globals`), more names for shapes, sounds and maps (`constants`), library
+classes the code calls unqualified (`libraries`) and function aliases
+(`aliases`). See section 12.1a of `UNK_MANUAL.md`.
 
 `--show-overlay DIR` writes each class a layer changed, as it is compiled.
 
