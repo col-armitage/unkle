@@ -1,8 +1,10 @@
 # The UNK Language Manual
 
-*For unkle 1.0. UNK is the language Origin Systems wrote Ultima VIII:
-Pagan's game logic in; unkle decompiles the game's compiled archives to UNK
-and compiles UNK back into archives the original game runs.*
+*For unkle 2.0. UNK is the language Origin Systems wrote the game logic of
+Ultima VIII: Pagan in, and of Crusader: No Remorse and No Regret; unkle
+decompiles the games' compiled archives to UNK and compiles UNK back into
+archives the original games run. Sections 1-14 are written for Ultima
+VIII; section 15 gives what is different in Crusader.*
 
 This manual is for people writing mods. It explains the language as unkle
 compiles it, what the compiled code does in the game, and how the game's
@@ -19,7 +21,11 @@ compiled form (archives, classes, opcodes) is in
   survive, about a quarter of the game's code. "The authors write..." below
   means these files;
 - **the game itself** -- where a claim is about what happens at run time,
-  it was tested in the original DOS game, and says so.
+  it was tested in the original DOS game, and says so;
+- **Crusader's archives** (section 15) -- No Remorse English and German,
+  No Regret English and German, also rebuilt byte for byte; the English No
+  Remorse is a debug build, which records the line of every statement and
+  the authors' names for every variable.
 
 Every complete example in this manual (`unk` blocks) is compiled by
 `check_manual.py` against the decompiled game before each release.
@@ -40,6 +46,7 @@ Every complete example in this manual (`unk` blocks) is compiled by
 12. [Writing a mod](#12-writing-a-mod)
 13. [Lessons from the game](#13-lessons-from-the-game)
 14. [How the authors wrote it](#14-how-the-authors-wrote-it)
+15. [Crusader](#15-crusader)
 
 Appendices: [A. Grammar](#appendix-a-grammar) ·
 [B. Built-in names](#appendix-b-built-in-names) ·
@@ -97,10 +104,10 @@ process DEVON::look()
 Put it in `src/custom/patch/devon.unk` and build:
 
 ```
-unkle src USECODE.FLX -l E
+unkle src build/USECODE.FLX -l E
 ```
 
-`EUSECODE.FLX` now holds the original game with that one function
+`build/EUSECODE.FLX` now holds the original game with that one function
 replaced. Copy it into the game's `USECODE` folder and click Devon.
 
 What the patch shows:
@@ -1037,10 +1044,44 @@ for i = 1 to 5
 `for v = first to last` runs with `v` from `first` up to and including
 `last`, adding one after each pass. The limit is compared each time.
 
-### 7.6 `break`
+The three-part form names its own start, test and step:
 
-`break;` leaves the innermost `while`, `for` or `foreach`. There is no
-`continue`.
+```unk-frag
+// decl: counter : Number;
+for (counter = 4; counter > 0; counter--)
+{
+    bark(numToStr(counter));
+}
+```
+
+It runs the first part once, then the body for as long as the test holds,
+with the step after each pass. The step is `v++`, `v--` or an assignment.
+Crusader's authors used it to count down (section 15.5); Ultima VIII's
+code has none, and the decompiler writes it only where a Crusader debug
+build proves it.
+
+### 7.6 `break` and `continue`
+
+`break;` leaves the innermost `while`, `for` or search `foreach`. Inside a
+`foreach` over a list it leaves the loop around that `foreach` instead, as
+the original compiler did.
+
+`continue;` goes on with the innermost loop's next pass: a `for` runs its
+step first.
+
+```unk-frag
+// decl: i : Number;
+for i = 1 to 5
+{
+    if i = 3
+    {
+        continue;
+    }
+    bark(numToStr(i));
+}
+```
+
+Ultima VIII's code never uses `continue`; Crusader's does (section 15.5).
 
 ### 7.7 `foreach` over a list
 
@@ -1752,6 +1793,232 @@ on their 28 files:
 - **`switch` and `if`/`else if` chains** are both used, for strings,
   numbers and named values alike.
 
+## 15. Crusader
+
+*For unkle 2.0.* Crusader: No Remorse and Crusader: No Regret run the same
+virtual machine as Ultima VIII, compiled by the same family of compiler, so
+their usecode is written in the same language. Everything in sections 1–14
+holds except where this section says otherwise. The examples here are
+Crusader code and are not compiled by the Ultima VIII manual check.
+
+Every function of the four archives held decompiles and compiles back to
+its own bytes: No Remorse English (a debug build, line numbers included)
+and German, 977 functions each; No Regret English and German, 1,152 each.
+All four archives rebuild byte-identical from their source files.
+
+### 15.1 Archives and games
+
+The game is read from each class's own header: a Crusader class has a
+20-byte header and a slot table of six-byte entries where Ultima VIII has
+twelve bytes and 32 offsets. Nothing has to be said on the command line.
+
+- **Classes.** NPC *n* is class `0x800 + n` (No Remorse's player is
+  AVATAR, No Regret's is CRUSADER), egg type *q* is `0x900 + q`, and the
+  modules (FREE, ITEM, NPC, DOOR, FLAGS…) are from `0xA00`.
+- **Names that are not identifiers.** `L_EW-16` and 13 other classes are
+  written with `_` in source (`L_EW_16`); the file keeps the archive name.
+- **Languages.** The German archives are the English code with German
+  text, and a few classes differ. Every Crusader archive is named
+  `EUSECODE.FLX`, the German ones too, so unkle treats each as language
+  `E`; the build is `EUSECODE.FLX`, the name the game loads. The intrinsic
+  table is per game AND per language: German No Regret inserts one
+  intrinsic at `0x13F`, so English `0x13F`–`0x152` are German
+  `0x140`–`0x153`. ScummVM's list describes the English game, so in a
+  German No Regret source those intrinsics carry their neighbours' names
+  (the bytes are right either way).
+- **One language per source.** A Crusader source holds one language; the
+  `\g` form of section 11 is for Ultima VIII.
+
+### 15.2 Functions by slot
+
+A Crusader class has 32 event slots, as in Ultima VIII, then further slots
+for plain functions. Calls and spawns name the SLOT, not the offset, so
+the decompiler names a plain function by its slot in hex:
+
+```unk-cru
+spawn WALLGUN::ordinal27() -> return;
+damage = FREE::ordinal2C(ref, vel);
+```
+
+`ordinal2C` is slot `0x2C`. Renaming one is a source edit like any other.
+A function whose debug table has no `referent` has no owner: it is written
+unqualified, as the authors did (`routine ordinal20(x : Number)`).
+
+### 15.3 Intrinsics
+
+Names come from ScummVM's tables; sizes come from the archive. Every
+intrinsic is called with one argument size and its result is read at one
+width, in all four archives, so the archive decides both. The tables are
+wrong for 68 No Remorse return types and 25 No Regret signatures.
+
+- **Repeated names carry their number.** Crusader's tables reuse names at
+  different numbers with the same arity (`I_getQLo` at seven), so each
+  repeat is written with its number: `I_getQLo_0D9`, `I_setFrame_13E`.
+- **Processes.** An intrinsic is a process when the archive waits on its
+  result somewhere and never uses it as a value; Ultima VIII's list of
+  process intrinsics does not apply.
+- **`char *` strings.** An intrinsic that takes C strings
+  (`I_playFlic(referent, "2e", 200, 150)`, `I_readComputer(textFile)`) is
+  recognised from the archive, and its strings count as 4-byte pointers.
+
+### 15.4 Globals
+
+Crusader's globals are addressed by BYTE (offsets 0–65 in No Remorse, two
+widths). There is no globals file for Crusader, so they are named by
+offset and width: `global_003Ch_2bit` is the two-byte global at `0x3C`
+(the suffix is Ultima VIII's spelling, and counts bytes here). Its
+address is pushed with its own instruction, so a global can be a
+receiver:
+
+```unk-cru
+if global_003Ch_2bit.I_getShape() = 1
+{
+    spawn ordinal20(global_003Ch_2bit.I_getMap(), theQual) -> return;
+}
+```
+
+### 15.5 What Crusader's authors wrote that Ultima VIII's did not
+
+- **`continue;`** (section 7.6): 65 back jumps in the debug build are
+  marked as statements of their own.
+- **`for (init; test; step)`** (section 7.5): ten DOOR2/DOOR3 loops count
+  down this way:
+
+  ```unk-cru
+  for (counter = maxFrame - 1; counter > 0; counter--)
+  {
+      I_legalCreateAtPoint(counter);
+  }
+  ```
+
+  Up-counting loops stay `for v = a to b`; the markers show that form for
+  all 235 of them.
+- **`break` inside a list `foreach`** leaves the loop around it (section
+  7.6), and the authors used it.
+- **WorldPoint parameters** are passed whole: `routine f(p : WorldPoint)`.
+
+### 15.6 Debug builds
+
+No Remorse English was compiled with debug information. Every function
+carries a table of its variables, and every statement a line number.
+
+- **Declarations.** The table holds the authors' own names and types,
+  `referent` first, then the parameters, then the locals in declaration
+  order. The decompiler declares exactly those (`ref`, `vel`, `riderList`,
+  `wp : WorldPoint`), and the compiler writes the table back from your
+  declarations.
+- **Line numbers.** Each class was one source file. The decompiler puts
+  every statement on the line its marker records, with the authors' own
+  line breaks, blank lines where the file had other text, and each
+  function in its place in the class file. The compiler marks lines the way
+  the original did:
+  - a statement marks the line its header ends on, then its own;
+  - an expression marks the line the parser stood on when it finished
+    reading it (a call its `)`, a binary operator the token after it);
+  - declarations, initialisers, `switch` cases, header tags and `else` are
+    never marked.
+- **`#line N`.** The next line is line N, as in C. The original files
+  had comments and other text the archive does not keep, so the recorded
+  lines jump ahead; where a jump is three lines or more, the decompiler
+  writes `#line` instead of blank lines. It also uses `#line` to step BACK
+  where the authors fitted several closing braces between two marked lines:
+
+  ```unk-cru
+                          default {
+                          }
+                      }
+                  }
+              }
+          }
+  #line 651
+      }
+  }
+
+  #line 657
+  process [[1:Word, referent]] ITEM::sub_156E()
+  ```
+
+  `#line` must stand alone on its line. It changes only the line numbers
+  of what follows, so it has no effect in a build without debug
+  information.
+- **Editing.** Moving a statement changes its line number, which changes
+  the bytes and nothing else: the game reads line numbers only for its
+  debugger. To keep a class byte-identical, keep each statement on its
+  line; `#line` lets you add or remove lines anywhere without moving the
+  lines after it.
+- **Strings on the last line.** TEXTFILE, TEXTFIL1, TEXTFIL2 and VMAIL
+  mark some string literals with the class file's LAST line (TEXTFIL1:
+  2075, the line of its final `}`), among ordinary lines. The decompiler
+  writes such a literal on a line of its own, after `#line` with that
+  number, and returns to the statement's line after it:
+
+  ```unk-cru
+  #line 22
+          textFile =
+  #line 2075
+              "To: Senator Templin^From: Security^..."
+  #line 23
+              + I_isDead_122(passcode) +
+              ".^*And Have a Nice Day.";
+  ```
+
+- **Assignments.** An assignment marks its `;` line, then the lines of
+  the operators above its leftmost operand, then its own line, just before
+  that operand's. So whether a long concatenation's `+` ends a line or
+  starts the next one changes the bytes; the decompiler writes it where
+  the markers put it.
+- **Searches.** A surface search pushes its subject either before or
+  after the search cursor, and Crusader's markers show that the authors'
+  clause order does not decide which: NOSTRIL and CRUZTRIG both wrote
+  `where` first. So the order is spelled as in Ultima VIII (Appendix D),
+  by an empty trailing `where ()`, here after a leading clause:
+
+  ```unk-cru
+  foreach elev where (type = 303)
+      on surface of referent where () {
+  ```
+
+- **Switches.** The original compiler tests a `switch`'s subject again
+  for every case, so a long chain of tests is written as one flat
+  `switch` with all its cases.
+
+### 15.7 Mods
+
+Custom layers (section 12) work for Crusader as for Ultima VIII: `patch/`
+replaces or adds functions, `override/` replaces a class, `new/` adds one.
+What follows from functions being called by slot:
+
+- **A class can grow or shrink** freely. Its functions keep their slots,
+  so nothing that calls them changes.
+- **An added function** takes the class's next free slot (an added event
+  handler takes its event's slot). Other classes call it by name, and the
+  identity map written beside the build keeps that name when the archive is
+  decompiled again:
+
+  ```unk-cru
+  // patch/IONIC.unk
+  routine IONIC::helper(num1 : Number)
+  {
+      FREE::ordinal3B(num1);
+  }
+
+  // patch/DENNING.unk
+  process DENNING::use()
+  {
+      IONIC::helper(5);
+  }
+  ```
+
+- **A removed function** leaves its slot empty. Removing one that another
+  class still calls is refused: the call names the slot, which would
+  reach nothing.
+- **A new class** gets a free number below the NPC classes (`0x800`). A
+  Crusader item class is the class of the shape with its number, so pin
+  the number in `layer.json` (12.1a) when the class is meant for a shape.
+- **In a debug build** (No Remorse English) a patched function is compiled
+  with line markers from its own file's lines, and its variable table from
+  its declarations; `#line` works in a layer as in the source.
+
 ---
 
 ## Appendix A. Grammar
@@ -1778,17 +2045,20 @@ stmt        = decl | tag ";" | assign ";" | call-stmt
                                 [ "default" block ] "}"
             | "while" expr block
             | "for" NAME [ "=" expr ] "to" expr block
+            | "for" "(" stmt expr ";" step ")" block
             | "foreach" NAME "in" NAME block
             | "foreach" [ "recursive" ] NAME [ "where" cond ] search
                         [ "where" ( cond | "(" ")" ) ] block
             | "startup" block | "process" block
-            | "return" [ expr ] ";" | "break" ";" | "suspend" ";"
+            | "return" [ expr ] ";" | "break" ";" | "continue" ";"
+            | "suspend" ";"
             | "exclusive" ";"
             | NAME ( "++" | "--" ) ";"
             | NAME ( "^=" | "-=" ) expr ";"
             | lang-block
 decl        = NAME { "," NAME } ":" type [ "=" expr ] ";"
 assign      = target ( "=" | "+=" | "-=" | "*=" | "/=" ) expr
+step        = NAME ( "++" | "--" ) | assign
 call-stmt   = call [ chain ] ";"
 chain       = "->" ( "return" | call [ chain ] | tag3 block [ chain ] )
 tag3        = "[[" expr "," expr [ "," expr ] "]]"
@@ -1796,6 +2066,8 @@ search      = "within" expr ( "cells" | "units" ) "of" expr [ "recursive" ]
             | "in" "container" expr [ "recursive" ]
             | "on" "surface" "of" expr
 lang-block  = "#if" ( "English" | "French" | "German" ) block
+line-dir    = "#line" NUMBER          (alone on its line; the next line is
+                                       line NUMBER; allowed anywhere)
 
 expr        = (see section 6.1 for precedence)
 primary     = NUMBER | STRING | NAME | "(" expr ")" | "<<" [ expr { "," expr } ] ">>"

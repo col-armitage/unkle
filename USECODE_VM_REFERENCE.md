@@ -1,8 +1,9 @@
 # Ultima VIII Usecode: VM and Bytecode Reference
 
-*For unkle 1.0. The compiled form of UNK: the archive, the class layout, the
+*For unkle 2.0. The compiled form of UNK: the archive, the class layout, the
 instruction set, and how each source construct compiles. The language
-itself is `UNK_MANUAL.md`.*
+itself is `UNK_MANUAL.md`. Sections 1-10 describe Ultima VIII; section 11
+gives what Crusader: No Remorse and No Regret do differently.*
 
 Every statement here was measured against the shipped archives -- English
 V2.12 and 1994, French and German V2.12, German 1994 -- which unkle
@@ -21,6 +22,7 @@ original sources. Where something is not known, this document says so.
 8. [The search-loop predicate language](#8-the-search-loop-predicate-language)
 9. [Names the bytes do not carry](#9-names-the-bytes-do-not-carry)
 10. [Open questions](#10-open-questions)
+11. [Crusader](#11-crusader)
 
 ---
 
@@ -663,3 +665,83 @@ better that way.
 - **The original compiler's rule for joining a `+` chain that carries
   language separators**: no authored chain does; unkle joins before
   choosing the language.
+
+## 11. Crusader
+
+Crusader: No Remorse and Crusader: No Regret run the same virtual machine
+and were compiled by the same family of compiler. Everything in sections
+1-10 holds except what this section lists. Measured on No Remorse 1.01
+English (a debug build) and German, and No Regret English and German,
+which unkle decompiles and rebuilds byte for byte.
+
+### 11.1 The archive
+
+| | Ultima VIII | Crusader |
+|---|---|---|
+| Flex entries | 1,433 | 3,074; the name table has the same 13-byte slots |
+| File name | `EUSECODE.FLX`, `FUSECODE.FLX`, `GUSECODE.FLX` | `EUSECODE.FLX` in every language |
+| NPC *n* | class `0x400 + n` | class `0x800 + n` (No Remorse's player AVATAR, No Regret's CRUSADER) |
+| Egg type *q* | class `0x47F + q` | class `0x900 + q` |
+| Modules | anywhere | from `0xA00` (FREE, ITEM, NPC, DOOR, FLAGS, ...) |
+
+Module numbers follow build order, not the source: FREE is `0xA1D` in
+English No Regret and `0xA1E` in German, TEXTFIL3 the reverse.
+
+### 11.2 Class layout
+
+```
+  +0   u32  n         slots after the 32 event slots
+  +4   u32  code size
+  +8   u32  start     where the code begins: 20 + 6 x (32 + n)
+  +12  u32  size      start + code size
+  +16  u32  memory    size + 2 + 88 x functions + extra
+  +20  (32 + n) x [u16 function size, u32 offset]
+  start  code; offsets count from start - 1, so the first function is 1
+```
+
+The game recognises the layout per class: a 20-byte header whose `start`
+is `20 + 6 x (32 + n)`. Slots 0-31 are the events, as in Ultima VIII; slots
+32 and up are the plain functions ("ordinals"), and every function is in
+the table, so none has to be discovered. `extra` is 0 except in a handful
+of classes per archive (No Remorse FLAGS 4,048; NPCS and four others
+smaller); unkle keeps it. The record per function is 88 bytes where Ultima
+VIII's is 84.
+
+### 11.3 Instructions
+
+- **Calls and spawns name a slot.** `call class:slot`, `spawn class:slot`:
+  the operand that holds an offset in Ultima VIII holds the callee's slot.
+  So a class can change size, or its functions move, without any caller
+  changing.
+- **`0x79 nnnn`** pushes the ADDRESS of the global at byte `nnnn`, so that
+  a global can be a receiver (`global_003Ch_2bit.I_getShape()`). In Ultima
+  VIII 0x79 ends a function; Crusader ends one with `ret` and `0x7A`.
+  No Remorse uses `0x3C` at all its sites, No Regret `0x1E`.
+- **Globals are bytes**: offsets 0-65 in No Remorse, widths 1 and 2.
+- **Search loops** reserve 0x3A, 0x2A or 0x43 bytes for search types 2, 4
+  and 6 (Ultima VIII: 0x34, 0x28, 0x3D).
+- **Intrinsics** are per game and per language: No Remorse calls 308 of
+  0x000-0x137, No Regret 349 of 0x000-0x15C, and German No Regret has one
+  more, at 0x13F, which moves English 0x13F-0x152 up by one. Every
+  intrinsic is called with one argument size and its result read at one
+  width in all four archives, so the archive defines both.
+
+### 11.4 Debug information (No Remorse English)
+
+The English No Remorse was compiled with debug information; the other
+three archives have none.
+
+- **`0x5B nnnn`**: source line `nnnn`, before each statement (18,558 in
+  the archive). Section 15.6 of `UNK_MANUAL.md` gives which tokens mark
+  which line.
+- **`0x5C nnnn name[9]`**: after `init` and after every `suspend`; the
+  operand is the distance to the function's symbol table, then the class
+  name, 9 bytes. Derived entirely from the function; the source has no
+  syntax for it.
+- **The symbol table**, between `ret` and the closing `0x7A`: a count,
+  then per variable `[flag][type][bp][size] name NUL`, then `z`. Types:
+  `i` int, `b` byte, `d` long, `s` string, `l` list (with its element
+  size), `z` string list, `$N` a structure of N bytes (`$2` an item, `$5`
+  a WorldPoint). `referent` comes first, with flag 1, then the parameters
+  and locals in declaration order. These are the authors' names.
+

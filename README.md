@@ -1,26 +1,38 @@
 # unkle -- the UNK Language Engine
 
-*Version 1.0.3*
+*Version 2.0.0*
 
 `unkle` compiles and decompiles the scripts of **Ultima VIII: Pagan** -- the
 usecode archives `EUSECODE.FLX` (English), `FUSECODE.FLX` (French) and
-`GUSECODE.FLX` (German). Usecode is written in UNK, the language Origin's
-developers used; `unkle` decompiles an archive into UNK source that compiles
-back to the **same bytes**, and compiles your edited source, or a mod built
-on top of it, into an archive the original game runs.
+`GUSECODE.FLX` (German) -- and, since version 2.0, of **Crusader: No
+Remorse** and **Crusader: No Regret**. Usecode is written in UNK, the
+language Origin's developers used; `unkle` decompiles an archive into UNK
+source that compiles back to the **same bytes**, and compiles your edited
+source, or a mod built on top of it, into an archive the original game
+runs.
 
-It is for developers writing mods and custom code for Ultima 8. The
+It is for developers writing mods and custom code for these games. The
 language is described in **`UNK_MANUAL.md`**, beside this file, with a
-first mod in its first section; the compiled form is in
-`USECODE_VM_REFERENCE.md`.
+first mod in its first section and Crusader in section 15; the compiled
+form is in `USECODE_VM_REFERENCE.md`.
 
 - one file, no installation, no dependencies: Python 3.10 or later
 - every archive tested decompiles and compiles back byte-for-byte: the
-  English, French and German archives of version 2.12, and the 1994
-  English and German archives (the 1994 French one has not been tested)
-- one source folder can hold all three languages and build each of them
+  English, French and German archives of Ultima VIII 2.12, the 1994
+  English and German archives (the 1994 French one has not been tested),
+  and the English and German archives of both Crusader games
+- the game is read from the archive: the same commands work for all three
+- one source folder can hold all three languages of Ultima VIII and build
+  each of them
 - your changes live in **custom layers** next to the decompiled source, so
   the source stays as decompiled and one mod builds for every language
+
+**New in 2.0:** Crusader: No Remorse and No Regret (see
+[Crusader](#crusader)); `#line N`, `for (init; test; step)` and
+`continue` in the language (`UNK_MANUAL.md` 7.5, 7.6, 15.6); a build that
+would write over its `--verify` or `--base` archive is refused. A source
+folder decompiled by 1.0.3 builds with 2.0 as before (checked: V2.12
+English, identical).
 
 ## Contents
 
@@ -31,10 +43,11 @@ first mod in its first section; the compiled form is in
 5. [The source folder](#the-source-folder)
 6. [Custom layers](#custom-layers)
 7. [Multilanguage sources](#multilanguage-sources)
-8. [Checking animations against the game's data](#checking-animations-against-the-games-data)
-9. [Reference: all options](#reference-all-options)
-10. [About the project](#about-the-project)
-11. [Licence](#licence)
+8. [Crusader](#crusader)
+9. [Checking animations against the game's data](#checking-animations-against-the-games-data)
+10. [Reference: all options](#reference-all-options)
+11. [About the project](#about-the-project)
+12. [Licence](#licence)
 
 ## Getting started
 
@@ -51,15 +64,17 @@ python3 unkle -d EUSECODE.FLX -o ./src --intrinsics convert_usecode_u8.h \
     --globals u8e2.12_used.txt,u8e2.12_unused.txt --flags item.h,weapon_info.h
 
 # 2. compile it back -- before any change, the result is identical
-python3 unkle ./src USECODE.FLX -l E --verify EUSECODE.FLX
+python3 unkle ./src build/USECODE.FLX -l E --verify EUSECODE.FLX
 
 # 3. put your changes in ./src/custom (see Custom layers), build, and copy
-#    EUSECODE.FLX into the game's USECODE folder
-python3 unkle ./src USECODE.FLX -l E
+#    build/EUSECODE.FLX into the game's USECODE folder
+python3 unkle ./src build/USECODE.FLX -l E
 ```
 
-**Keep a copy of the original archives.** `unkle` never writes over its
-input, but the game's files are what you will compare against.
+**Keep a copy of the original archives.** `unkle` refuses to write a build
+over an archive named in `--verify` or `--base`, but otherwise writes where
+you tell it: a build named `USECODE.FLX -l E` in the folder that holds the
+original `EUSECODE.FLX` replaces it. The examples build into `build/`.
 
 ## The name files
 
@@ -72,13 +87,16 @@ yourself; `unkle` reads them, it does not copy them into itself.
 | Option | Files | Where to get them | Licence |
 |---|---|---|---|
 | `--intrinsics` | `convert_usecode_u8.h` | ScummVM: `engines/ultima/ultima8/convert/u8/convert_usecode_u8.h` (github.com/scummvm/scummvm) | GPL-3.0+ |
+| `--intrinsics` (No Remorse) | `convert_usecode_crusader.h` | ScummVM: `engines/ultima/ultima8/convert/crusader/` | GPL-3.0+ |
+| `--intrinsics` (No Regret) | `convert_usecode_regret.h` | ScummVM: `engines/ultima/ultima8/convert/crusader/` | GPL-3.0+ |
 | `--globals` | `u8e2.12_used.txt`, `u8e2.12_unused.txt` | Pentagram: `docs/scratch/globals/` (github.com/pentagram-u8/pentagram) | GPL-2.0 |
 | `--flags` | `item.h`, `weapon_info.h` | ScummVM: `engines/ultima/ultima8/world/` | GPL-3.0+ |
 
 - `--intrinsics` is **required to decompile**: it names the intrinsics, gives
-  their parameter lists, and names the 32 events.
-- `--globals` is optional. Without it, global flags get placeholder names
-  such as `global_0123h_1bit`.
+  their parameter lists, and names the 32 events. Use the file of the game
+  you decompile; a header for another game is refused.
+- `--globals` is optional, and for Ultima VIII only. Without it, global
+  flags get placeholder names such as `global_0123h_1bit`.
 - `--flags` is optional. Without it, status and damage flags are named only
   where the game's authors named them (`INVISIBLE`, `DMG_FIRE`); with it,
   ScummVM's names fill the rest (`FLG_FLIPPED`). `--flags none` uses the
@@ -298,9 +316,57 @@ refused, as the source has no build data for it.
 `unkle ./src USECODE.FLX -l E,F,G` builds all three from it. A custom
 layer can be written the same way, so one patch serves every language.
 
+## Crusader
+
+Since 2.0, `unkle` decompiles and compiles the usecode of both Crusader
+games. Nothing needs saying on the command line: the game is read from the
+archive.
+
+```
+unkle -d EUSECODE.FLX -o ./remorse --intrinsics convert_usecode_crusader.h
+unkle ./remorse build/USECODE.FLX --verify EUSECODE.FLX   # identical
+
+unkle -d EUSECODE.FLX -o ./regret --intrinsics convert_usecode_regret.h
+```
+
+Tested, decompiled and compiled back byte-for-byte: No Remorse 1.01
+English and German (CD-ROM), No Regret English and German.
+
+- **Every Crusader archive is named `EUSECODE.FLX`**, the German ones
+  too. `unkle` takes a language from the file name, so a German Crusader
+  archive decompiles and builds as language `E`; that only labels the
+  folder's data, and the build is `EUSECODE.FLX`, the name the German game
+  loads.
+- **No Remorse English is a debug build**: the archive records the source
+  line of every statement and the authors' names for local variables. The
+  source `unkle` writes keeps both, using `#line N` (the next line is line
+  N) where the authors' files had longer gaps -- see section 15 of
+  `UNK_MANUAL.md`. The other three archives carry neither.
+- Plain functions are named by their slot, `ordinal3B`, as ScummVM names
+  them; calls between classes name the slot, so a class can change size
+  without any caller moving. Intrinsics that ScummVM's list names at more
+  than one number carry the number: `I_getQLo_0D9`.
+- Global variables are bytes, not bits, and get placeholder names.
+- **Custom layers work as for Ultima VIII**: patch, override, add
+  functions (each takes the next free slot), and new classes (placed below
+  the NPC classes, 0x0800; a class's number is the shape it runs for, so
+  pin it in `layer.json` when it matters). Removing a function another
+  class calls is refused: the call names its slot.
+- **Not in 2.0**: multilanguage sources (`-ml`), `--globals` and
+  `--anim-dat` are for Ultima VIII; with a Crusader archive they are
+  refused.
+- **German No Regret's intrinsics.** The German executable has one more
+  intrinsic than the English one, at 0x13F, so 0x13F-0x153 of ScummVM's
+  list (which describes the English game) are one place off in it: the
+  archive still builds identical, but those intrinsics carry their
+  neighbours' names. A copy of `convert_usecode_regret.h` with one entry
+  inserted before entry 0x13F (the last one before the `// 0140`
+  comment) -- `"int16 Intrinsic13F(2 bytes)",` will do -- names them
+  correctly, and the archive still builds identical.
+
 ## Checking animations against the game's data
 
-A function that plays an animation an NPC's shape does not have -- or has
+Ultima VIII only. A function that plays an animation an NPC's shape does not have -- or has
 drawn blank in the direction it faces -- makes the NPC vanish in the game.
 Give the game's data files and `unkle` notes it for the classes you
 changed:
@@ -341,8 +407,8 @@ unkle -d [options] ARCHIVE.FLX -o OUTPUT_DIR    decompile
 | `-ml`, `--multi-language FLX[,FLX]` | decompile | the other languages, merged into one source |
 | `--encoding utf-8\|cp437` | decompile | encoding of the files written (default `utf-8`) |
 | `--force` | decompile | write into a folder that is not empty |
-| `--intrinsics FILE` | both | `convert_usecode_u8.h`; required to decompile |
-| `--globals USED,UNUSED` | both | the two `u8e2.12` files |
+| `--intrinsics FILE` | both | `convert_usecode_u8.h`, `convert_usecode_crusader.h` or `convert_usecode_regret.h`; required to decompile |
+| `--globals USED,UNUSED` | both | the two `u8e2.12` files (Ultima VIII) |
 | `--flags FILE[,FILE]` | both | `item.h,weapon_info.h`, or `none` |
 | `--allow-signature-change` | both | accept changed intrinsic parameters |
 | `--allow-table-size` | both | accept a different number of intrinsics |
@@ -391,9 +457,10 @@ this project began.
 
 ### What this project is
 
-- **A decompiler and a compiler.** `unkle` decompiles the retail game's
-  usecode archives (`EUSECODE.FLX`, `FUSECODE.FLX`, `GUSECODE.FLX`) back
-  into UNK source code, and compiles UNK source into archives the game runs.
+- **A decompiler and a compiler.** `unkle` decompiles the retail games'
+  usecode archives (Ultima VIII's `EUSECODE.FLX`, `FUSECODE.FLX`,
+  `GUSECODE.FLX`, and Crusader's `EUSECODE.FLX`) back into UNK source code,
+  and compiles UNK source into archives the games run.
 - **A common baseline for modders and other projects.** UNK code written
   for one mod should work in another, as long as both use the same (or
   compatible) intrinsics and globals.
@@ -422,8 +489,8 @@ this project began.
 
 ### Acknowledgements
 
-- Origin Systems and the original Ultima VIII development team, for
-  creating the game.
+- Origin Systems and the original Ultima VIII and Crusader development
+  teams, for creating the games.
 - Mad Hatter, for extensive work documenting the game's file formats.
 - The Pentagram and ScummVM developers, for their work describing the
   intrinsics, globals and flags that this project depends on.
@@ -440,6 +507,6 @@ this project began.
 `unkle` is licensed under the Apache License, Version 2.0.
 
 The name files are not part of `unkle` and keep their own licences
-(ScummVM: GPL-3.0 or later; Pentagram: GPL-2.0). Ultima VIII and its data
-files are the property of their owners; `unkle` contains none of the
-game's code or data files, and the archives it reads are your own copies.
+(ScummVM: GPL-3.0 or later; Pentagram: GPL-2.0). Ultima VIII, Crusader and their
+data files are the property of their owners; `unkle` contains none of the
+games' code or data files, and the archives it reads are your own copies.
